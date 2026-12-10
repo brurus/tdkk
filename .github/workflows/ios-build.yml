@@ -1,0 +1,74 @@
+name: iOS Cloud Build
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build FishingWindow (iOS 27)
+    runs-on: xcode-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: List schemes
+        run: xcodebuild -list -project FishingWindow.xcodeproj
+
+      - name: Build for simulator (no signing)
+        run: |
+          xcodebuild build \
+            -project FishingWindow.xcodeproj \
+            -scheme FishingWindow \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_VERSION=5.0
+
+      - name: Upload .app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FishingWindow-simulator
+          path: build/DerivedData/Build/Products/Debug-iphonesimulator/FishingWindow.app
+          if-no-files-found: error
+
+      - name: Archive device build (unsigned)
+        run: |
+          xcodebuild archive \
+            -project FishingWindow.xcodeproj \
+            -scheme FishingWindow \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/FishingWindow.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_VERSION=5.0
+
+      - name: Package IPA (unsigned)
+        run: |
+          APP_PATH="build/FishingWindow.xcarchive/Products/Applications/FishingWindow.app"
+          test -d "$APP_PATH"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build && zip -qry FishingWindow.ipa Payload && cd ..
+          ls -lh build/FishingWindow.ipa
+          unzip -l build/FishingWindow.ipa | head -20
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FishingWindow-ipa
+          path: build/FishingWindow.ipa
+          if-no-files-found: error
+
+      - name: Upload archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FishingWindow-xcarchive
+          path: build/FishingWindow.xcarchive
+          if-no-files-found: error
